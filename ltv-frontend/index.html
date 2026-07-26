@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Customer LTV Predictor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        /* Custom animations */
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes slideIn { from { opacity: 0; transform: translateX(-20px); } to { opacity: 1; transform: translateX(0); } }
+        @keyframes pulse-glow { 0%, 100% { box-shadow: 0 0 5px rgba(99, 102, 241, 0.3); } 50% { box-shadow: 0 0 20px rgba(99, 102, 241, 0.6); } }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        
+        .animate-fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        .animate-slide-in { animation: slideIn 0.4s ease-out forwards; }
+        
+        .loader {
+            border: 3px solid #e5e7eb;
+            border-top: 3px solid #6366f1;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            animation: spin 0.8s linear infinite;
+        }
+        
+        .tier-badge-high { background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%); color: #166534; border: 1px solid #86efac; }
+        .tier-badge-medium { background: linear-gradient(135deg, #fef9c3 0%, #fde047 100%); color: #854d0e; border: 1px solid #facc15; }
+        .tier-badge-low { background: linear-gradient(135deg, #fee2e2 0%, #fecaca 100%); color: #991b1b; border: 1px solid #fca5a5; }
+        
+        .input-group:focus-within label { color: #6366f1; }
+        .input-group:focus-within input { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1); }
+        
+        .progress-bar { transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+        
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 via-indigo-50 to-purple-50 min-h-screen">
+    
+    <!-- Header -->
+    <header class="bg-white/80 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-gradient-to-br from-indigo-500 to-purple-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-200">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-slate-900 tracking-tight">LTV Predictor</h1>
+                    <p class="text-xs text-slate-500 font-medium">Customer Lifetime Value Intelligence</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <span id="api-status" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">
+                    <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                    Checking API...
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid lg:grid-cols-5 gap-8">
+            
+            <!-- Input Form Panel -->
+            <div class="lg:col-span-3">
+                <div class="glass-panel rounded-2xl shadow-xl shadow-slate-200/50 p-6 sm:p-8">
+                    <div class="mb-6">
+                        <h2 class="text-2xl font-bold text-slate-900">Customer Profile</h2>
+                        <p class="text-slate-500 mt-1">Enter customer metrics to predict their lifetime value tier.</p>
+                    </div>
+                    
+                    <form id="predict-form" class="space-y-5">
+                        <div class="grid sm:grid-cols-2 gap-5">
+                            <!-- Tenure -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Tenure (Months)</label>
+                                <input type="number" name="tenure_months" min="1" max="120" value="24" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 24">
+                                <p class="text-xs text-slate-400 mt-1">How long they've been a customer</p>
+                            </div>
+                            
+                            <!-- Monthly Spend -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Monthly Spend ($)</label>
+                                <input type="number" name="monthly_spend" min="0" max="10000" step="0.01" value="150.00" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 150.00">
+                                <p class="text-xs text-slate-400 mt-1">Average monthly expenditure</p>
+                            </div>
+                            
+                            <!-- Total Transactions -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Total Transactions</label>
+                                <input type="number" name="total_transactions" min="0" max="1000" value="45" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 45">
+                                <p class="text-xs text-slate-400 mt-1">Lifetime purchase count</p>
+                            </div>
+                            
+                            <!-- Support Tickets -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Support Tickets</label>
+                                <input type="number" name="support_tickets" min="0" max="100" value="2" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 2">
+                                <p class="text-xs text-slate-400 mt-1">Issues raised (lower is better)</p>
+                            </div>
+                            
+                            <!-- Avg Order Value -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Avg Order Value ($)</label>
+                                <input type="number" name="avg_order_value" min="0" max="5000" step="0.01" value="120.00" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 120.00">
+                                <p class="text-xs text-slate-400 mt-1">Average per-transaction value</p>
+                            </div>
+                            
+                            <!-- Days Since Last Purchase -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Days Since Last Purchase</label>
+                                <input type="number" name="days_since_last_purchase" min="0" max="365" value="15" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 15">
+                                <p class="text-xs text-slate-400 mt-1">Recency indicator</p>
+                            </div>
+                            
+                            <!-- Referral Count -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Referral Count</label>
+                                <input type="number" name="referral_count" min="0" max="50" value="3" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 3">
+                                <p class="text-xs text-slate-400 mt-1">New customers referred</p>
+                            </div>
+                            
+                            <!-- Discount Usage Rate -->
+                            <div class="input-group">
+                                <label class="block text-sm font-semibold text-slate-700 mb-1.5">Discount Usage Rate</label>
+                                <input type="number" name="discount_usage_rate" min="0" max="1" step="0.01" value="0.30" required
+                                    class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-white text-slate-900 placeholder-slate-400 outline-none transition-all duration-200"
+                                    placeholder="e.g., 0.30">
+                                <p class="text-xs text-slate-400 mt-1">0 = never, 1 = always uses discounts</p>
+                            </div>
+                        </div>
+                        
+                        <!-- Submit Button -->
+                        <button type="submit" id="predict-btn"
+                            class="w-full mt-6 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white font-bold py-4 px-6 rounded-xl shadow-lg shadow-indigo-200 transition-all duration-200 flex items-center justify-center gap-2 group">
+                            <span id="btn-text">Predict LTV Tier</span>
+                            <div id="btn-loader" class="loader hidden"></div>
+                            <svg id="btn-icon" class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7l5 5m0 0l-5 5m5-5H6"/>
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- Results Panel -->
+            <div class="lg:col-span-2">
+                <div id="results-panel" class="hidden">
+                    <!-- Main Prediction Card -->
+                    <div class="glass-panel rounded-2xl shadow-xl shadow-slate-200/50 p-6 mb-6 animate-fade-in">
+                        <div class="text-center mb-4">
+                            <p class="text-sm font-semibold text-slate-500 uppercase tracking-wider mb-2">Predicted LTV Tier</p>
+                            <div id="tier-badge" class="inline-flex items-center gap-2 px-6 py-3 rounded-2xl text-lg font-bold tier-badge-high">
+                                <span id="tier-emoji">💎</span>
+                                <span id="tier-name">High Value</span>
+                            </div>
+                        </div>
+                        
+                        <!-- Confidence Bars -->
+                        <div class="space-y-3 mt-6">
+                            <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider mb-3">Confidence Scores</p>
+                            
+                            <div class="confidence-row">
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="font-medium text-slate-700">High Value</span>
+                                    <span id="score-high" class="font-bold text-slate-900">0%</span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                    <div id="bar-high" class="progress-bar bg-gradient-to-r from-green-400 to-green-600 h-2.5 rounded-full" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="confidence-row">
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="font-medium text-slate-700">Medium Value</span>
+                                    <span id="score-medium" class="font-bold text-slate-900">0%</span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                    <div id="bar-medium" class="progress-bar bg-gradient-to-r from-yellow-400 to-yellow-600 h-2.5 rounded-full" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="confidence-row">
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="font-medium text-slate-700">Low Value</span>
+                                    <span id="score-low" class="font-bold text-slate-900">0%</span>
+                                </div>
+                                <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                                    <div id="bar-low" class="progress-bar bg-gradient-to-r from-red-400 to-red-600 h-2.5 rounded-full" style="width: 0%"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Feature Importance -->
+                    <div class="glass-panel rounded-2xl shadow-xl shadow-slate-200/50 p-6 animate-fade-in" style="animation-delay: 0.2s">
+                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4 flex items-center gap-2">
+                            <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/>
+                            </svg>
+                            Feature Importance
+                        </h3>
+                        <div id="feature-importance" class="space-y-2.5">
+                            <!-- Dynamically populated -->
+                        </div>
+                    </div>
+                    
+                    <!-- Input Summary -->
+                    <div class="glass-panel rounded-2xl shadow-xl shadow-slate-200/50 p-6 mt-6 animate-fade-in" style="animation-delay: 0.3s">
+                        <h3 class="text-sm font-bold text-slate-900 uppercase tracking-wider mb-4">Input Summary</h3>
+                        <div id="input-summary" class="grid grid-cols-2 gap-2 text-sm">
+                            <!-- Dynamically populated -->
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Empty State -->
+                <div id="empty-state" class="glass-panel rounded-2xl shadow-xl shadow-slate-200/50 p-8 text-center">
+                    <div class="w-16 h-16 bg-indigo-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-8 h-8 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-lg font-semibold text-slate-900 mb-2">Ready to Predict</h3>
+                    <p class="text-slate-500 text-sm">Fill in the customer details and click "Predict LTV Tier" to see the AI-powered analysis.</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center">
+        <p class="text-xs text-slate-400">Powered by Random Forest ML • FastAPI • Tailwind CSS</p>
+    </footer>
+
+    <script>
+        // ============================================================
+        // Configuration - UPDATE THIS AFTER DEPLOYING TO RENDER
+        // ============================================================
+        const API_BASE_URL = "https://your-app-name.onrender.com"; // <-- REPLACE WITH YOUR RENDER URL
+        
+        // For local testing, use: http://localhost:8000
+        
+        // ============================================================
+        // DOM Elements
+        // ============================================================
+        const form = document.getElementById('predict-form');
+        const predictBtn = document.getElementById('predict-btn');
+        const btnText = document.getElementById('btn-text');
+        const btnLoader = document.getElementById('btn-loader');
+        const btnIcon = document.getElementById('btn-icon');
+        const resultsPanel = document.getElementById('results-panel');
+        const emptyState = document.getElementById('empty-state');
+        const apiStatus = document.getElementById('api-status');
+        
+        // ============================================================
+        // API Health Check
+        // ============================================================
+        async function checkAPIHealth() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/`, { method: 'GET' });
+                if (response.ok) {
+                    const data = await response.json();
+                    if (data.model_loaded) {
+                        apiStatus.innerHTML = `
+                            <span class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
+                            API Online
+                        `;
+                        apiStatus.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-green-50 text-green-700";
+                        return true;
+                    }
+                }
+                throw new Error('API not ready');   
+            } catch (error) {
+                apiStatus.innerHTML = `
+                    <span class="w-2 h-2 rounded-full bg-red-500 animate-pulse"></span>
+                    API Offline
+                `;
+                apiStatus.className = "flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-red-50 text-red-700";
+                console.error(error);
+                return false;
+            }
+        }
+
+        checkAPIHealth();
+    </script>
