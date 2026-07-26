@@ -1,10 +1,1 @@
-services:
-  - type: web
-    name: ltv-predictor-api
-    runtime: python
-    buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn -w 2 -k uvicorn.workers.UvicornWorker main:app
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.11.0
-    plan: free
+
